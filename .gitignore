@@ -75,3 +75,6 @@ html/data/web/block_group_model_report.html
 
 # Local model outputs include survey designs and microdata-derived objects
 /output/
+
+# Private local analytics credentials and database
+/chicago-rent-private/
