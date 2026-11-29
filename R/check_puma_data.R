@@ -23,13 +23,11 @@ for (year in acs_years) {
   }
   expected_share <- 100 * housing$tenure_renter_units_estimate / housing$occupied_units_estimate
   stopifnot(isTRUE(all.equal(housing$renter_occupied_pct_estimate, expected_share)))
-  for (directory in c("data/web", "html/data/web")) {
-    web <- sf::st_read(file.path(directory, sprintf("puma_rent_%d.geojson", year)), quiet = TRUE)
-    stopifnot(identical(web$GEOID, housing$GEOID), all(web$puma_definition_year == as.integer(definition)))
-    for (variable in housing_display_variables(config$variables)) for (suffix in c("estimate", "moe")) {
-      field <- paste0(variable, "_", suffix)
-      stopifnot(isTRUE(all.equal(web[[field]], housing[[field]])))
-    }
+  web <- sf::st_read(file.path("data/web", sprintf("puma_rent_%d.geojson", year)), quiet = TRUE)
+  stopifnot(identical(web$GEOID, housing$GEOID), all(web$puma_definition_year == as.integer(definition)))
+  for (variable in housing_display_variables(config$variables)) for (suffix in c("estimate", "moe")) {
+    field <- paste0(variable, "_", suffix)
+    stopifnot(isTRUE(all.equal(web[[field]], housing[[field]])))
   }
   message("Verified PUMA ", year, ": membership, published values/MOEs, derived share, and exports")
 }

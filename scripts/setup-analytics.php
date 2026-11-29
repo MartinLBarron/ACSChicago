@@ -15,11 +15,15 @@ $resolved = realpath($private);
 if (!$resolved || $resolved === $root || str_starts_with($resolved, $root . '/')) {
     fwrite(STDERR, "Choose a directory outside the web root.\n"); exit(1);
 }
-$password = bin2hex(random_bytes(16));
-$config = ['username' => 'admin', 'password_hash' => password_hash($password, PASSWORD_DEFAULT),
+fwrite(STDERR, "Paste the PHP password hash generated on your Mac and press Enter:\n");
+$hash = trim((string) fgets(STDIN));
+if (!preg_match('/^\$2y\$\d{2}\$[.\/A-Za-z0-9]{53}$/D', $hash)) {
+    fwrite(STDERR, "Expected a complete PHP bcrypt hash.\n"); exit(1);
+}
+$config = ['username' => 'admin', 'password_hash' => $hash,
            'visitor_key' => bin2hex(random_bytes(32))];
 $file = @fopen($private . '/config.json', 'x');
 if (!$file) { fwrite(STDERR, "Cannot create config.json. Existing credentials are preserved.\n"); exit(1); }
 fwrite($file, json_encode($config, JSON_THROW_ON_ERROR));
 fclose($file);
-echo "Username: admin\nPassword: $password\n";
+echo "Configured admin. Sign in with your chosen password.\n";

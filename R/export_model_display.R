@@ -57,5 +57,5 @@ paths<-vapply(acs_years,function(year)file.path(model_display_config_for_year(ye
 if(all(file.exists(paths))) {
   combined<-dplyr::bind_rows(lapply(paths,readRDS)) |> dplyr::arrange(acs_end_year)
   stopifnot(!anyDuplicated(combined$acs_end_year),setequal(combined$acs_end_year,2010:2024))
-  jsonlite::write_json(combined,file.path(cfg$site_dir,"chicago_annual_violent_crime.json"),dataframe="rows",na="null",digits=NA)
+  jsonlite::write_json(combined,file.path("data/web","chicago_annual_violent_crime.json"),dataframe="rows",na="null",digits=NA)
 }

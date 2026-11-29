@@ -11,7 +11,7 @@ run_model_display <- function() {
     source("R/export_model_display.R")
     source("R/check_model_display.R")
   }
-  annual<-jsonlite::read_json("html/data/web/chicago_annual_violent_crime.json",simplifyVector=TRUE)
+  annual<-jsonlite::read_json("data/web/chicago_annual_violent_crime.json",simplifyVector=TRUE)
   stopifnot(nrow(annual)==15L,setequal(annual$acs_end_year,2010:2024))
 }
 run_model_display()

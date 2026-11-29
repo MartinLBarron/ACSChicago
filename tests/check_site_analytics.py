@@ -1,5 +1,8 @@
 """Exercise the HTTP endpoints against an isolated, disposable SQLite database."""
-import base64
+import re
+import secrets
+from http.cookiejar import CookieJar
+from urllib.parse import urlencode
 from datetime import date, timedelta
 import json
 import os
@@ -11,7 +14,7 @@ import subprocess
 import tempfile
 import time
 from urllib.error import HTTPError, URLError
-from urllib.request import Request, urlopen
+from urllib.request import Request, build_opener, HTTPCookieProcessor
 
 repo = Path(__file__).resolve().parents[1]
 with tempfile.TemporaryDirectory() as tmp:
@@ -22,19 +25,24 @@ with tempfile.TemporaryDirectory() as tmp:
         shutil.copy(repo / "html" / name, root)
     private = Path(tmp) / "private"
     env = dict(os.environ, CHICAGO_RENT_PRIVATE_DIR=str(private))
-    login = subprocess.check_output(["php", repo / "scripts/setup-analytics.php", root], env=env, text=True)
-    password = login.split("Password: ")[1].strip()
-    auth = "Basic " + base64.b64encode(("admin:" + password).encode()).decode()
+    password = secrets.token_urlsafe(24)
+    hashed = subprocess.check_output(["php", "-r", "echo password_hash(stream_get_contents(STDIN), PASSWORD_BCRYPT);"],
+                                     input=password, text=True)
+    subprocess.run(["php", repo / "scripts/setup-analytics.php", root], input=hashed+"\n",
+                   env=env, text=True, check=True, capture_output=True)
+    opener = build_opener(HTTPCookieProcessor(CookieJar()))
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
     server = subprocess.Popen(["php", "-S", f"127.0.0.1:{port}", "-t", root], env=env,
                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    def request(path, headers=None, event=None):
+    def request(path, headers=None, event=None, form=None):
         body = json.dumps(event).encode() if event is not None else None
+        if form is not None:
+            body = urlencode(form).encode()
         req = Request(f"http://127.0.0.1:{port}" + path, data=body, headers=headers or {})
         try:
-            with urlopen(req, timeout=3) as response:
+            with opener.open(req, timeout=3) as response:
                 return response.status, response.read().decode()
         except HTTPError as error:
             return error.code, error.read().decode()
@@ -42,16 +50,18 @@ with tempfile.TemporaryDirectory() as tmp:
     try:
         for attempt in range(80):
             try:
-                assert request("/admin/")[0] == 401
+                status, page = request("/admin/")
+                assert status == 200 and "Admin sign in" in page and "All-time traffic" not in page
                 break
             except URLError:
                 time.sleep(.05)
         else:
             raise RuntimeError("Test server did not start")
-        assert request("/admin/", {"Authorization": "Basic YWRtaW46YmFk"})[0] == 401
+        csrf = re.search(r'name="csrf" value="([^"]+)"', page)[1]
+        assert request("/admin/", form={"username":"admin","password":password})[0] == 403
+        assert request("/admin/", form={"username":"admin","password":"incorrect","csrf":csrf})[0] == 401
         assert request("/visit.php")[0] == 405
-        headers = {"Authorization": auth}
-        status, page = request("/admin/", headers)
+        status, page = request("/admin/", form={"username":"admin","password":password,"csrf":csrf})
         assert status == 200 and "No visits recorded yet" in page
         assert request("/visit.php", {"Content-Type": "application/json"}, {"page": "admin"})[0] == 400
         for page, visitor in [("dashboard", "a"*32), ("dashboard", "a"*32), ("model", "a"*32),
@@ -62,7 +72,7 @@ with tempfile.TemporaryDirectory() as tmp:
             today, visitor = db.execute("SELECT day, visitor FROM visits WHERE page='model'").fetchone()
             prev = date.fromisoformat(today).replace(day=1) - timedelta(days=1)
             db.execute("INSERT INTO visits VALUES(?,?,?,?)", (prev.isoformat(), "model", visitor, 2))
-        status, page = request("/admin/?period=monthly&page=model", headers)
+        status, page = request("/admin/?period=monthly&page=model")
         assert status == 200
         assert '<strong>2</strong>' in page and '<strong>7</strong>' in page
         assert f'<th scope="row">{prev:%Y-%m}</th><td>1</td><td>2</td>' in page
@@ -70,8 +80,11 @@ with tempfile.TemporaryDirectory() as tmp:
         assert '<th scope="row">Dashboard</th><td>2</td>' in page
         assert '<th scope="row">Model</th><td>1</td>' in page
         assert '/admin/' not in (repo / "html/index.html").read_text()
-        for file in ["index.html", "model.html", "about.html", "data.html", "data/web/block_group_model_report.html"]:
+        for file in ["index.html", "model.html", "about.html", "data.html"]:
             assert 'data-page="' in (repo / "html" / file).read_text()
+        csrf = re.search(r'name="csrf" value="([^"]+)"', page)[1]
+        assert request("/admin/", form={"action":"logout","csrf":csrf})[0] == 200
+        assert "Admin sign in" in request("/admin/")[1]
         print("PASS: authentication, repeat and anonymous views, deduplicated totals, page filters, monthly rollups and public tracking tags")
     finally:
         server.terminate()

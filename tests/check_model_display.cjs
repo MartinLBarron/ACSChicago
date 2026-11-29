@@ -58,7 +58,7 @@ assert.equal(context.window.formatChicagoValue(50000, measures.find(m => m.id ==
 const mapSource=fs.readFileSync("html/map.js","utf8");
 assert.ok(!mapSource.includes("pumas"));
 assert.ok(!fs.readFileSync("html/index.html", "utf8").includes('value="pumas"'));
-const annual=read("html/data/web/chicago_annual_violent_crime.json");
+const annual=read("data/web/chicago_annual_violent_crime.json");
 assert.equal(annual.length,15);
 for(const year of [2014,2019,2024]) {
   const series=annual.filter(r=>r.acs_end_year>=year-4 && r.acs_end_year<=year);

@@ -4,7 +4,7 @@ publish_crime_rate_models <- function() {
   on.exit(options(previous), add = TRUE)
   for (script in c("model_crime_rate_stages", "check_crime_rate_population_weights",
                    "check_crime_rate_periods", "model_spatial_sensitivity", "export_crime_stages_web",
-                   "check_current_model_web", "render_current_model_report")) {
+                   "check_current_model_web")) {
     sys.source(file.path("R", paste0(script, ".R")), envir = new.env(parent = globalenv()))
   }
 }

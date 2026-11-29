@@ -25,4 +25,4 @@ try {
         ON CONFLICT(day,page,visitor) DO UPDATE SET views=views+1');
     $query->execute([$day, $page, $visitor]);
     http_response_code(204);
-} catch (Throwable $error) { analytics_unavailable(); }
+} catch (Throwable $error) { analytics_unavailable($error); }

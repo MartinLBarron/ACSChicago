@@ -23,21 +23,29 @@ Chicago Rent is an interactive dashboard for exploring rents across Chicago cens
 
 ### Private site statistics
 
-Use PHP 8.1+ with PDO SQLite and HTTPS on the shared host. From a terminal,
-run `php scripts/setup-analytics.php /absolute/path/to/public-web-root` once
-(use `html` as the argument locally). Save the generated username and password
-in your password manager. The setup script creates `chicago-rent-private/`
-beside the web root. Keep this directory outside **all** publicly served
-directories and writable by the site's PHP account. If necessary, set the
-`CHICAGO_RENT_PRIVATE_DIR` environment variable to a private absolute
-directory for both setup and web requests. Preserve this directory on redeploy.
-If the host has no terminal, generate a separate configuration locally and
-upload only its `config.json` to the host’s private directory.
+Use PHP 8.1+ with PDO SQLite and HTTPS on the host. On your Mac, from the project
+root, run `zsh scripts/hash-admin-password.zsh`. Enter your chosen password twice
+at the hidden prompts. Copy the entire hash printed on the last line.
 
-Open `/admin/` directly and sign in at the browser prompt. The dashboard
-counts browser identifiers and views from the four main pages and standalone
-model report, starting when tracking is installed. Clearing storage or using
-another browser creates a new visitor. No IP addresses, user agents, query
-strings, or referrers are stored by the analytics application. Dates use
-Chicago time. If correct credentials repeatedly trigger a new prompt on
-FastCGI hosting, enable forwarding of the HTTP Authorization header to PHP.
+**Existing installation:** Edit `chicago-rent-private/config.json` on the host.
+Replace only the value of `password_hash` with the copied hash, keeping the JSON
+quotation marks. Keep the existing `username` and `visitor_key`. By default this
+private folder sits beside the public web root. Upload `html/admin/index.php`
+and `html/admin/admin.css` into the live site's `admin/` directory.
+
+**First installation:** Upload the contents of `html/` and keep the setup script
+outside the public web root. Run the following in an SSH terminal, using your
+host's PHP CLI executable and actual paths. Paste the hash when prompted.
+
+```sh
+/usr/bin/php8.4-cli /path/to/scripts/setup-analytics.php /absolute/path/to/public-web-root
+```
+
+For local setup use `php scripts/setup-analytics.php html`. Keep
+`chicago-rent-private/` outside all publicly served directories, writable by
+the site's PHP account, and preserve it on redeploy. To use another location,
+set `CHICAGO_RENT_PRIVATE_DIR` for both setup and web requests.
+
+Open `/admin/` directly and enter the configured username (initially `admin`)
+and your **original password** in the sign-in form. Sessions expire after
+30 minutes of inactivity. Statistics cover the four main pages. Unique visitors are estimated by browser, and dates use Chicago time.

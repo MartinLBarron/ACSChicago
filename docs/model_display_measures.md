@@ -71,7 +71,7 @@ stage to verify numerical reproducibility; cached inputs avoid new downloads.
   analytic local records/audits: `data/analytic/display_crime_{start}_{end}`.
 - Analytic supplements and codebooks: `data/analytic/model_display_{year}`.
 - Public JSON: `html/data/web/{block_group,tract,chicago_city}_model_measures_{year}.json`.
-- Annual city crime: `html/data/web/chicago_annual_violent_crime.json` (2010–2024).
+- Annual city crime: `data/web/chicago_annual_violent_crime.json` (2010–2024).
 
 Upload the complete `html/` folder, including all three years' supplements. The
 map joins by GEOID and period. All dashboard tabs work in all periods. ACS charts

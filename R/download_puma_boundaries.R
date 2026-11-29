@@ -75,13 +75,11 @@ for (year in acs_years) {
   sf::st_write(selected, file.path(shape_dir, "chicago_pumas.gpkg"),
     delete_dsn = TRUE, quiet = TRUE)
   web <- sf::st_transform(selected, 4326)
-  for (directory in c("data/web", "html/data/web")) {
-    dir.create(directory, recursive = TRUE, showWarnings = FALSE)
-    output <- file.path(directory, sprintf("chicago_pumas_%d.geojson", year))
-    sf::st_write(web, output, driver = "GeoJSON", delete_dsn = TRUE,
-      layer_options = c("RFC7946=YES", "COORDINATE_PRECISION=6"), quiet = TRUE)
-    check <- sf::st_read(output, quiet = TRUE)
-    stopifnot(identical(check$GEOID, selected$GEOID), all(sf::st_is_valid(check)))
-  }
+  dir.create("data/web", recursive = TRUE, showWarnings = FALSE)
+  output <- file.path("data/web", sprintf("chicago_pumas_%d.geojson", year))
+  sf::st_write(web, output, driver = "GeoJSON", delete_dsn = TRUE,
+    layer_options = c("RFC7946=YES", "COORDINATE_PRECISION=6"), quiet = TRUE)
+  check <- sf::st_read(output, quiet = TRUE)
+  stopifnot(identical(check$GEOID, selected$GEOID), all(sf::st_is_valid(check)))
   message("PUMAs ", year, " (", definition_year, " definition): ", nrow(selected), " whole areas")
 }

@@ -10,19 +10,55 @@ $local = PHP_SAPI === 'cli-server' && in_array($_SERVER['REMOTE_ADDR'], ['127.0.
 if (!$local && (empty($_SERVER['HTTPS']) || $_SERVER['HTTPS'] === 'off')) {
     http_response_code(403); exit('Open this page using HTTPS.');
 }
-try { $config = analytics_config(); } catch (Throwable $error) { analytics_unavailable(); }
-$user = $_SERVER['PHP_AUTH_USER'] ?? '';
-$password = $_SERVER['PHP_AUTH_PW'] ?? '';
-// Some FastCGI hosts forward only the Authorization header.
-$authorization = $_SERVER['HTTP_AUTHORIZATION'] ?? $_SERVER['REDIRECT_HTTP_AUTHORIZATION'] ?? '';
-if ($user === '' && strncasecmp($authorization, 'Basic ', 6) === 0) {
-    $pair = base64_decode(substr($authorization, 6), true);
-    if (is_string($pair)) [$user, $password] = array_pad(explode(':', $pair, 2), 2, '');
+try { $config = analytics_config(); } catch (Throwable $error) { analytics_unavailable($error); }
+session_name('chicago_rent_admin');
+session_start(['use_strict_mode' => true, 'use_only_cookies' => true,
+    'cookie_path' => rtrim(dirname($_SERVER['SCRIPT_NAME']), '/') . '/',
+    'cookie_secure' => !$local, 'cookie_httponly' => true, 'cookie_samesite' => 'Strict']);
+$_SESSION['csrf'] ??= bin2hex(random_bytes(32));
+$credential = hash_hmac('sha256', $config['username'] . "\0" . $config['password_hash'], $config['visitor_key']);
+$signedIn = hash_equals($credential, $_SESSION['credential'] ?? '') &&
+    ($_SESSION['last_active'] ?? 0) > time() - 1800;
+$error = '';
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $token = $_POST['csrf'] ?? null;
+    if (!is_string($token) || !hash_equals($_SESSION['csrf'], $token)) {
+        http_response_code(403); exit('Reload the page and try again.');
+    }
+    if (($_POST['action'] ?? '') === 'logout') {
+        $_SESSION = [];
+        session_destroy();
+        header('Location: ./', true, 303); exit;
+    }
+    $user = $_POST['username'] ?? null;
+    $password = $_POST['password'] ?? null;
+    if (is_string($user) && is_string($password) && hash_equals($config['username'], $user)
+        && password_verify($password, $config['password_hash'])) {
+        session_regenerate_id(true);
+        $_SESSION = ['credential' => $credential, 'last_active' => time(), 'csrf' => bin2hex(random_bytes(32))];
+        header('Location: ./', true, 303); exit;
+    }
+    $signedIn = false;
+    unset($_SESSION['credential']);
+    http_response_code(401);
+    $error = 'Username or password was incorrect.';
 }
-if (!hash_equals($config['username'], $user) || !password_verify($password, $config['password_hash'])) {
-    header('WWW-Authenticate: Basic realm="Chicago Rent statistics", charset="UTF-8"');
-    http_response_code(401); exit('Sign in to view site statistics.');
+if (!$signedIn) {
+?>
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Admin sign in · Chicago Rent</title><link rel="stylesheet" href="admin.css"></head>
+<body><header>Chicago Rent</header><main><h1>Admin sign in</h1>
+<?php if ($error !== ''): ?><p role="alert"><?= h($error) ?></p><?php endif ?>
+<form method="post"><input type="hidden" name="csrf" value="<?= h($_SESSION['csrf']) ?>">
+<label>Username<input name="username" autocomplete="username" required></label>
+<label>Password<input type="password" name="password" autocomplete="current-password" required></label>
+<button type="submit">Sign in</button></form></main></body></html>
+<?php
+    exit;
 }
+$_SESSION['last_active'] = time();
+session_write_close();
 function h(string $s): string { return htmlspecialchars($s, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); }
 function n($x): string { return number_format((int)$x); }
 
@@ -48,7 +84,7 @@ try {
     $query->execute($args);
     $observed = $query->fetchAll(PDO::FETCH_UNIQUE);
     $db->commit();
-} catch (Throwable $error) { analytics_unavailable(); }
+} catch (Throwable $error) { analytics_unavailable($error); }
 $dates = [];
 for ($d = $start; $d <= $today; $d = $d->modify($monthly ? '+1 month' : '+1 day')) {
     $key = $d->format($monthly ? 'Y-m' : 'Y-m-d');
@@ -62,7 +98,7 @@ $pageScope = ANALYTICS_PAGES[$page] ?? 'All pages';
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Site statistics · Chicago Rent</title><link rel="stylesheet" href="admin.css"></head>
 <body><header><span class="stars" aria-hidden="true">✶ ✶ ✶ ✶</span> Chicago Rent</header>
-<main><h1>Site statistics</h1>
+<main><form method="post" class="sign-out"><input type="hidden" name="csrf" value="<?= h($_SESSION['csrf']) ?>"><button name="action" value="logout">Sign out</button></form><h1>Site statistics</h1>
 <div class="totals"><div><h2>Unique visitors</h2><strong><?= n($totals['visitors']) ?></strong></div>
 <div><h2>Page views</h2><strong><?= n($totals['views']) ?></strong></div></div>
 <p><?= $first ? 'All-time totals since the first recorded visit on '.h($first).'.' : 'No visits recorded yet.' ?>
